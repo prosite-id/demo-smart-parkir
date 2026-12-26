@@ -2,6 +2,10 @@ import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
+import { handleApi } from "./backend/api.mjs";
+import { createStore } from "./backend/store.mjs";
+
+const store = createStore();
 const PORT = Number(process.env.PORT) || 3000;
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -27,8 +31,9 @@ createServer((req, res) => {
     return;
   }
   if (urlPath === "/api" || urlPath.startsWith("/api/")) {
-    res.writeHead(503, { "content-type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ error: "Backend API belum terhubung ke pratinjau statis frontend." }));
+    const { status, body } = handleApi(req.method, req.url || "/", store);
+    res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+    res.end(JSON.stringify(body));
     return;
   }
   const base = path.resolve(rootDir());
