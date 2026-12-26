@@ -37,6 +37,16 @@ export function summarizeZones(zones, slots) {
   });
 }
 
+// Zona terpilih yang hilang dari data terbaru dikembalikan ke "ALL".
+export function resolveZoneId(zones, zoneId) {
+  return zoneId === "ALL" || zones.some((z) => z.id === zoneId) ? zoneId : "ALL";
+}
+
+// Pembaruan berkala tidak boleh menimpa data API dengan data contoh saat backend gagal sesaat.
+export function pickStatus(current, loaded) {
+  return loaded.source === "demo" && current?.source === "api" ? current : loaded;
+}
+
 export function filterSlots(slots, { zoneId = "ALL", status = "ALL", query = "" } = {}) {
   const q = query.trim().toUpperCase();
   return slots.filter((slot) => {

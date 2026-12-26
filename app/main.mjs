@@ -1,8 +1,10 @@
 import { loadParkingStatus } from "./api.mjs";
 import { renderMap, renderZoneCard } from "./render.mjs";
-import { filterSlots, summarizeSlots, summarizeZones } from "./status.mjs";
+import { filterSlots, pickStatus, resolveZoneId, summarizeSlots, summarizeZones } from "./status.mjs";
 
 const $ = (id) => document.getElementById(id);
+const REFRESH_MS = 30000;
+const clockText = () => new Date().toLocaleTimeString("id-ID", { hour12: false });
 const FILTER_ON = "status-filter-btn px-3 py-1.5 rounded-md text-xs font-bold bg-white text-[#111827] border border-gray-200";
 const FILTER_OFF = "status-filter-btn px-3 py-1.5 rounded-md text-xs font-semibold text-gray-600 hover:text-[#111827]";
 
@@ -22,9 +24,12 @@ function render() {
     btn.setAttribute("aria-pressed", String(active));
   });
 
+  // Render ulang mengganti kartu zona; kembalikan fokus agar navigasi keyboard tidak terputus.
+  const focusedZone = document.activeElement?.closest?.("[data-zone]")?.dataset.zone;
   $("zone-summary-grid").innerHTML = summarizeZones(state.zones, state.slots)
     .map((summary) => renderZoneCard(summary, state.zoneId === summary.zone.id))
     .join("");
+  if (focusedZone) $("zone-summary-grid").querySelector(`[data-zone="${CSS.escape(focusedZone)}"]`)?.focus();
 
   const visible = filterSlots(state.slots, state);
   const visibleZones = state.zoneId === "ALL" ? state.zones : state.zones.filter((z) => z.id === state.zoneId);
@@ -34,8 +39,12 @@ function render() {
 
 function fillZoneSelect() {
   const select = $("filter-zone");
-  select.replaceChildren(new Option("Semua Zona", "ALL"));
-  state.zones.forEach((z) => select.append(new Option(`${z.name} — ${z.desc}`, z.id)));
+  const options = state.zones.map((z) => [`${z.name} — ${z.desc}`, z.id]);
+  const signature = JSON.stringify(options);
+  if (select.dataset.signature !== signature) {
+    select.replaceChildren(new Option("Semua Zona", "ALL"), ...options.map(([label, id]) => new Option(label, id)));
+    select.dataset.signature = signature;
+  }
   select.value = state.zoneId;
 }
 
@@ -64,20 +73,38 @@ function bindEvents() {
 }
 
 function tickClock() {
-  $("live-clock").textContent = new Date().toLocaleTimeString("id-ID", { hour12: false }) + " WIB";
+  $("live-clock").textContent = `${clockText()} WIB`;
 }
 
-async function load() {
-  $("load-state").classList.remove("hidden");
-  const data = await loadParkingStatus();
-  Object.assign(state, { zones: data.zones, slots: data.slots });
-  $("load-state").classList.add("hidden");
-  $("demo-banner").classList.toggle("hidden", data.source !== "demo");
-  fillZoneSelect();
-  render();
+let loading = false;
+
+async function load({ initial = false } = {}) {
+  if (loading) return;
+  loading = true;
+  if (initial) $("load-state").classList.remove("hidden");
+  try {
+    const data = pickStatus(state.source ? state : null, await loadParkingStatus());
+    const kept = data === state;
+    if (!kept) {
+      Object.assign(state, { zones: data.zones, slots: data.slots, source: data.source, updatedAt: clockText() });
+      state.zoneId = resolveZoneId(state.zones, state.zoneId);
+    }
+    $("load-state").classList.add("hidden");
+    $("demo-banner").classList.toggle("hidden", state.source !== "demo");
+    $("last-updated").textContent = kept
+      ? `Gagal memperbarui — menampilkan data terakhir (${state.updatedAt} WIB)`
+      : `Diperbarui ${state.updatedAt} WIB`;
+    fillZoneSelect();
+    render();
+  } finally {
+    loading = false;
+  }
 }
 
 bindEvents();
 tickClock();
 setInterval(tickClock, 1000);
-load();
+setInterval(() => {
+  if (!document.hidden) load();
+}, REFRESH_MS);
+load({ initial: true });
