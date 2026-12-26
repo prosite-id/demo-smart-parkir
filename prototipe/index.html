@@ -1,0 +1,1835 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ParkTrack — Sistem Monitoring & Pembayaran Parkir</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            cobalt: '#2563EB',
+            emeraldSolid: '#059669',
+            crimson: '#DC2626',
+            amberSolid: '#D97706',
+            canvas: '#F3F4F6',
+            ink: '#111827',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Aturan Ketat: Hanya warna solid, tanpa gradasi di seluruh aplikasi */
+    body {
+      background-color: #F3F4F6;
+      color: #111827;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Animasi garis pemindai solid (hanya transform, tanpa gradasi) */
+    @keyframes scanMove {
+      0% { transform: translateY(0px); }
+      50% { transform: translateY(184px); }
+      100% { transform: translateY(0px); }
+    }
+
+    .scan-line {
+      animation: scanMove 2.2s ease-in-out infinite;
+    }
+
+    /* Efek garis potong karcis */
+    .ticket-divider {
+      border-top: 2px dashed #D1D5DB;
+    }
+
+    /* Custom scrollbar minimalis solid */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F3F4F6;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D1D5DB;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #9CA3AF;
+    }
+
+    /* Gaya cetak khusus untuk karcis / struk */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printable-area, #printable-area * {
+        visibility: visible;
+      }
+      #printable-area {
+        position: fixed;
+        left: 50%;
+        top: 24px;
+        transform: translateX(-50%);
+        width: 340px;
+        border: 1px solid #111827 !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row overflow-x-hidden">
+
+  <!-- ==================== SIDEBAR DESKTOP ==================== -->
+  <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-gray-200 z-30">
+    <!-- Brand -->
+    <div class="h-16 px-6 flex items-center gap-3 border-b border-gray-200">
+      <div class="w-9 h-9 rounded-lg bg-[#2563EB] flex items-center justify-center text-white shrink-0">
+        <!-- SVG Logo Parkir -->
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+          <path d="M9 17V7h4a3 3 0 0 1 0 6H9"></path>
+        </svg>
+      </div>
+      <div>
+        <span class="font-extrabold text-lg tracking-tight text-[#111827] block leading-none">ParkTrack</span>
+        <span class="text-[11px] font-medium text-gray-500">Smart Parking System</span>
+      </div>
+    </div>
+
+    <!-- Navigation Links -->
+    <nav class="flex-1 px-3 py-5 space-y-1.5" id="desktop-nav">
+      <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-colors">
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+        </svg>
+        <span>Peta & Tracking</span>
+      </button>
+
+      <button onclick="switchTab('ticket')" data-tab="ticket" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-colors">
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+          <path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path>
+        </svg>
+        <span>Cetak Karcis</span>
+      </button>
+
+      <button onclick="switchTab('scan')" data-tab="scan" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-colors">
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+          <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+          <line x1="7" y1="12" x2="17" y2="12"></line>
+        </svg>
+        <span>Scan & Bayar</span>
+      </button>
+
+      <button onclick="switchTab('history')" data-tab="history" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-colors">
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+          <path d="M12 7v5l4 2"></path>
+        </svg>
+        <span>Riwayat Transaksi</span>
+      </button>
+    </nav>
+
+    <!-- Footer Sidebar: Info Tarif & Reset -->
+    <div class="p-4 border-t border-gray-200 space-y-3">
+      <div class="bg-[#F3F4F6] rounded-lg p-3 border border-gray-200">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">Tarif Parkir / Jam</p>
+        <div class="flex items-center justify-between text-xs mb-1">
+          <span class="text-gray-700 font-medium">Mobil</span>
+          <span class="font-mono font-bold text-[#111827]">Rp 5.000</span>
+        </div>
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-gray-700 font-medium">Sepeda Motor</span>
+          <span class="font-mono font-bold text-[#111827]">Rp 3.000</span>
+        </div>
+      </div>
+
+      <button onclick="openResetModal()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-700 transition-colors">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+          <path d="M16 16h5v5"></path>
+        </svg>
+        <span>Reset Data Demo</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== MAIN CONTENT WRAPPER ==================== -->
+  <div class="flex-1 lg:pl-64 flex flex-col min-h-screen pb-20 lg:pb-0">
+
+    <!-- Top Header Bar -->
+    <header class="h-16 bg-white border-b border-gray-200 sticky top-0 z-20 px-4 sm:px-6 lg:px-8 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <!-- Mobile Brand Icon -->
+        <div class="lg:hidden w-8 h-8 rounded-lg bg-[#2563EB] flex items-center justify-center text-white shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+            <path d="M9 17V7h4a3 3 0 0 1 0 6H9"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 id="page-title" class="text-base sm:text-lg font-bold text-[#111827] leading-tight">Peta & Tracking Area Parkir</h1>
+          <p class="text-xs text-gray-500 hidden sm:block">ParkTrack Plaza Surabaya • Pemantauan Slot Real-Time</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Live Clock Badge -->
+        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#F3F4F6] border border-gray-200">
+          <span class="w-2 h-2 rounded-full bg-[#059669]"></span>
+          <span id="live-clock" class="font-mono text-xs font-semibold text-[#111827]">--:--:-- WIB</span>
+        </div>
+
+        <!-- Mobile Reset Button -->
+        <button onclick="openResetModal()" title="Reset Data Demo" class="lg:hidden p-2 rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+        </button>
+
+        <!-- Quick Action Button -->
+        <button onclick="switchTab('ticket')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-colors">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span class="hidden sm:inline">Kendaraan Masuk</span>
+          <span class="sm:hidden">Masuk</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+
+      <!-- ==================== TAB 1: DASHBOARD & TRACKING ==================== -->
+      <section id="tab-dashboard" class="tab-section space-y-6">
+        <!-- Ringkasan Statistik -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-white rounded-xl border border-gray-200 p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Total Slot</span>
+              <div class="w-8 h-8 rounded-lg bg-[#F3F4F6] text-[#111827] flex items-center justify-center">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+              </div>
+            </div>
+            <p id="stat-total" class="font-mono text-2xl sm:text-3xl font-bold text-[#111827]">36</p>
+            <p class="text-xs text-gray-500 mt-1">3 Zona Aktif</p>
+          </div>
+
+          <div class="bg-white rounded-xl border border-gray-200 p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Slot Kosong</span>
+              <div class="w-8 h-8 rounded-lg bg-emerald-50 text-[#059669] flex items-center justify-center">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </div>
+            </div>
+            <p id="stat-available" class="font-mono text-2xl sm:text-3xl font-bold text-[#059669]">0</p>
+            <p class="text-xs text-gray-500 mt-1">Siap digunakan</p>
+          </div>
+
+          <div class="bg-white rounded-xl border border-gray-200 p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Slot Terisi</span>
+              <div class="w-8 h-8 rounded-lg bg-red-50 text-[#DC2626] flex items-center justify-center">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"></path><circle cx="7" cy="17" r="2"></circle><circle cx="17" cy="17" r="2"></circle></svg>
+              </div>
+            </div>
+            <p id="stat-occupied" class="font-mono text-2xl sm:text-3xl font-bold text-[#DC2626]">0</p>
+            <p class="text-xs text-gray-500 mt-1">Kendaraan parkir</p>
+          </div>
+
+          <div class="bg-white rounded-xl border border-gray-200 p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Okupansi</span>
+              <div class="w-8 h-8 rounded-lg bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+              </div>
+            </div>
+            <p id="stat-occupancy" class="font-mono text-2xl sm:text-3xl font-bold text-[#2563EB]">0%</p>
+            <p class="text-xs text-gray-500 mt-1">Kapasitas terpakai</p>
+          </div>
+        </div>
+
+        <!-- Ringkasan Status Per Zona -->
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-gray-600">Status Okupansi Per Zona</h2>
+            <span class="text-xs text-gray-500">Klik kartu zona untuk memfilter peta</span>
+          </div>
+          <div id="zone-summary-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Diisi otomatis oleh JavaScript -->
+          </div>
+        </div>
+
+        <!-- Filter & Peta Slot Parkir -->
+        <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          <!-- Toolbar Filter -->
+          <div class="p-4 sm:p-5 border-b border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="filter-zone" onchange="renderDashboard()" class="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm font-medium text-[#111827] focus:outline-none focus:border-[#2563EB]">
+                <option value="ALL">Semua Zona</option>
+                <option value="A">Zona A — Mobil Reguler</option>
+                <option value="B">Zona B — Mobil VIP</option>
+                <option value="C">Zona C — Sepeda Motor</option>
+              </select>
+
+              <div class="inline-flex rounded-lg border border-gray-300 bg-[#F3F4F6] p-0.5" id="status-filter-group">
+                <button onclick="setStatusFilter('ALL')" data-status="ALL" class="status-filter-btn px-3 py-1.5 rounded-md text-xs font-semibold transition-colors">Semua</button>
+                <button onclick="setStatusFilter('AVAILABLE')" data-status="AVAILABLE" class="status-filter-btn px-3 py-1.5 rounded-md text-xs font-semibold transition-colors">Kosong</button>
+                <button onclick="setStatusFilter('OCCUPIED')" data-status="OCCUPIED" class="status-filter-btn px-3 py-1.5 rounded-md text-xs font-semibold transition-colors">Terisi</button>
+              </div>
+            </div>
+
+            <!-- Search Input -->
+            <div class="relative w-full lg:w-72">
+              <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input id="search-slot" type="text" oninput="renderDashboard()" placeholder="Cari plat nomor atau kode slot..." class="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-300 text-sm text-[#111827] placeholder-gray-400 focus:outline-none focus:border-[#2563EB]" />
+            </div>
+          </div>
+
+          <!-- Legenda -->
+          <div class="px-4 sm:px-5 py-2.5 bg-[#F9FAFB] border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+            <div class="flex flex-wrap items-center gap-4">
+              <span class="inline-flex items-center gap-1.5 font-medium">
+                <span class="w-3 h-3 rounded-sm bg-[#059669]"></span> Kosong (Klik untuk Cetak Karcis)
+              </span>
+              <span class="inline-flex items-center gap-1.5 font-medium">
+                <span class="w-3 h-3 rounded-sm bg-[#DC2626]"></span> Terisi (Klik untuk Detail & Bayar)
+              </span>
+            </div>
+            <span id="slot-count-label" class="font-mono font-semibold text-gray-500">Menampilkan 36 slot</span>
+          </div>
+
+          <!-- Grid Peta Slot -->
+          <div id="parking-map-container" class="p-4 sm:p-5 space-y-6">
+            <!-- Diisi otomatis oleh JavaScript -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: CETAK KARCIS (KENDARAAN MASUK) ==================== -->
+      <section id="tab-ticket" class="tab-section hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+          <!-- Form Kendaraan Masuk -->
+          <div class="lg:col-span-6 bg-white rounded-xl border border-gray-200 p-5 sm:p-6">
+            <div class="flex items-center gap-3 pb-4 mb-5 border-b border-gray-200">
+              <div class="w-10 h-10 rounded-lg bg-[#2563EB] text-white flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+                  <line x1="12" y1="8" x2="12" y2="16"></line>
+                  <line x1="8" y1="12" x2="16" y2="12"></line>
+                </svg>
+              </div>
+              <div>
+                <h2 class="text-base font-bold text-[#111827]">Penerbitan Karcis Parkir</h2>
+                <p class="text-xs text-gray-500">Input data kendaraan masuk untuk menghasilkan karcis QR digital.</p>
+              </div>
+            </div>
+
+            <form id="entry-form" onsubmit="handleIssueTicket(event)" class="space-y-4">
+              <!-- Nomor Plat -->
+              <div>
+                <label for="input-plate" class="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">Nomor Plat Kendaraan</label>
+                <input id="input-plate" type="text" required maxlength="14" placeholder="Contoh: L 1234 AB" class="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 font-mono text-base font-bold uppercase tracking-wider text-[#111827] placeholder-gray-400 focus:outline-none focus:border-[#2563EB]" />
+              </div>
+
+              <!-- Jenis Kendaraan -->
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">Jenis Kendaraan</label>
+                <div class="grid grid-cols-2 gap-3">
+                  <label class="cursor-pointer">
+                    <input type="radio" name="vehicleType" value="car" checked onchange="syncZoneOptions()" class="peer sr-only" />
+                    <div class="p-3 rounded-lg border-2 border-gray-200 peer-checked:border-[#2563EB] peer-checked:bg-blue-50 flex items-center gap-3 transition-colors">
+                      <svg class="w-5 h-5 text-[#111827]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"></path><circle cx="7" cy="17" r="2"></circle><circle cx="17" cy="17" r="2"></circle></svg>
+                      <div>
+                        <p class="text-sm font-bold text-[#111827]">Mobil</p>
+                        <p class="font-mono text-[11px] text-gray-500">Rp 5.000/jam</p>
+                      </div>
+                    </div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="vehicleType" value="motorcycle" onchange="syncZoneOptions()" class="peer sr-only" />
+                    <div class="p-3 rounded-lg border-2 border-gray-200 peer-checked:border-[#2563EB] peer-checked:bg-blue-50 flex items-center gap-3 transition-colors">
+                      <svg class="w-5 h-5 text-[#111827]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5.5" cy="17.5" r="3.5"></circle><circle cx="18.5" cy="17.5" r="3.5"></circle><path d="M15 6h2l2 5h-5l-3-5H8"></path><path d="M9 17.5 12 11h4"></path></svg>
+                      <div>
+                        <p class="text-sm font-bold text-[#111827]">Sepeda Motor</p>
+                        <p class="font-mono text-[11px] text-gray-500">Rp 3.000/jam</p>
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Pilih Zona -->
+              <div>
+                <label for="select-zone" class="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">Pilih Zona Parkir</label>
+                <select id="select-zone" onchange="syncSlotOptions()" class="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-[#111827] focus:outline-none focus:border-[#2563EB]">
+                  <!-- Diisi otomatis -->
+                </select>
+              </div>
+
+              <!-- Pilih Slot -->
+              <div>
+                <label for="select-slot" class="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">Pilih Slot Parkir</label>
+                <select id="select-slot" class="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 bg-white text-sm font-mono font-semibold text-[#111827] focus:outline-none focus:border-[#2563EB]">
+                  <!-- Diisi otomatis -->
+                </select>
+              </div>
+
+              <button type="submit" id="btn-submit-ticket" class="w-full py-3 px-4 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:bg-gray-400 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                <span>Terbitkan & Munculkan Karcis</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Preview Karcis Parkir Digital -->
+          <div class="lg:col-span-6 space-y-4">
+            <div id="ticket-preview-empty" class="bg-white rounded-xl border border-dashed border-gray-300 p-10 text-center">
+              <div class="w-12 h-12 rounded-xl bg-[#F3F4F6] text-gray-400 flex items-center justify-center mx-auto mb-3">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3z"></path><path d="M18 18h3v3h-3z"></path>
+                </svg>
+              </div>
+              <h3 class="text-sm font-bold text-[#111827]">Belum Ada Karcis Dipilih</h3>
+              <p class="text-xs text-gray-500 mt-1 max-w-xs mx-auto">Isi form kendaraan masuk di samping atau pilih salah satu dari daftar Karcis Aktif di bawah.</p>
+            </div>
+
+            <!-- Karcis Digital Aktif -->
+            <div id="ticket-preview-card" class="hidden">
+              <div id="printable-area" class="bg-white rounded-xl border border-gray-200 overflow-hidden max-w-md mx-auto">
+                <!-- Header Karcis Solid -->
+                <div class="bg-[#111827] text-white px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <p class="text-[11px] font-bold uppercase tracking-widest text-gray-400">Karcis Parkir Digital</p>
+                    <h3 class="text-base font-extrabold tracking-tight">ParkTrack Plaza Surabaya</h3>
+                  </div>
+                  <span class="px-2.5 py-1 rounded bg-[#2563EB] font-mono text-xs font-bold">AKTIF</span>
+                </div>
+
+                <!-- QR & ID -->
+                <div class="p-6 text-center">
+                  <div id="ticket-qr-container" class="inline-block p-3 bg-white border-2 border-[#111827] rounded-lg mb-3">
+                    <!-- SVG QR Code Deterministik -->
+                  </div>
+                  <p class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">ID Karcis</p>
+                  <p id="tk-id" class="font-mono text-xl font-bold text-[#111827] tracking-wider">PK-2026-0000</p>
+                </div>
+
+                <!-- Divider -->
+                <div class="ticket-divider mx-6"></div>
+
+                <!-- Detail Karcis -->
+                <div class="p-6 space-y-2.5 text-sm">
+                  <div class="flex justify-between">
+                    <span class="text-gray-500">Nomor Plat</span>
+                    <span id="tk-plate" class="font-mono font-bold text-[#111827]">-</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-gray-500">Jenis Kendaraan</span>
+                    <span id="tk-type" class="font-semibold text-[#111827]">-</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-gray-500">Lokasi Parkir</span>
+                    <span id="tk-location" class="font-mono font-bold text-[#2563EB]">-</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-gray-500">Waktu Masuk</span>
+                    <span id="tk-entry" class="font-mono text-xs font-semibold text-[#111827]">-</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-gray-500">Tarif Berlaku</span>
+                    <span id="tk-rate" class="font-mono font-semibold text-[#111827]">-</span>
+                  </div>
+                </div>
+
+                <!-- Footer Karcis -->
+                <div class="bg-[#F3F4F6] px-6 py-3 text-center border-t border-gray-200">
+                  <p class="text-[11px] text-gray-500">Simpan karcis ini untuk dipindai saat keluar area parkir.</p>
+                </div>
+              </div>
+
+              <!-- Tombol Aksi Karcis -->
+              <div class="max-w-md mx-auto mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <button onclick="copyActiveTicketId()" class="px-3 py-2.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-bold text-[#111827] flex items-center justify-center gap-1.5 transition-colors">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                  <span>Salin ID</span>
+                </button>
+                <button onclick="window.print()" class="px-3 py-2.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-bold text-[#111827] flex items-center justify-center gap-1.5 transition-colors">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                  <span>Cetak</span>
+                </button>
+                <button onclick="goToScanFromPreview()" class="col-span-2 sm:col-span-1 px-3 py-2.5 rounded-lg bg-[#059669] hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path><line x1="7" y1="12" x2="17" y2="12"></line></svg>
+                  <span>Scan & Bayar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Daftar Karcis Aktif -->
+        <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-[#111827]">Daftar Karcis Aktif (Sedang Parkir)</h3>
+              <p class="text-xs text-gray-500">Klik tombol "Lihat Karcis" untuk menampilkan ulang QR code kendaraan.</p>
+            </div>
+            <span id="active-tickets-badge" class="px-2.5 py-1 rounded-full bg-[#F3F4F6] font-mono text-xs font-bold text-[#111827]">0 Aktif</span>
+          </div>
+          <div id="active-tickets-list" class="divide-y divide-gray-200 max-h-80 overflow-y-auto">
+            <!-- Diisi otomatis -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: SCAN & BAYAR ==================== -->
+      <section id="tab-scan" class="tab-section hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+          <!-- Panel Pemindai QR -->
+          <div class="lg:col-span-5 space-y-4">
+            <div class="bg-white rounded-xl border border-gray-200 p-5">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h2 class="text-base font-bold text-[#111827]">Pemindai Karcis QR</h2>
+                  <p class="text-xs text-gray-500">Arahkan QR karcis ke kamera atau gunakan simulasi.</p>
+                </div>
+                <span id="camera-status-badge" class="px-2.5 py-1 rounded bg-[#F3F4F6] text-[11px] font-bold text-gray-600">SIAGA</span>
+              </div>
+
+              <!-- Viewfinder Kamera Solid #111827 -->
+              <div class="relative w-full h-64 bg-[#111827] rounded-xl overflow-hidden flex items-center justify-center">
+                <video id="camera-video" autoplay playsinline class="hidden absolute inset-0 w-full h-full object-cover"></video>
+
+                <!-- Bingkai Sudut SVG Tajam -->
+                <div class="relative w-48 h-48 z-10 pointer-events-none">
+                  <!-- Top Left -->
+                  <svg class="w-8 h-8 text-[#2563EB] absolute top-0 left-0" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4"><path d="M2 12V2h10"></path></svg>
+                  <!-- Top Right -->
+                  <svg class="w-8 h-8 text-[#2563EB] absolute top-0 right-0" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4"><path d="M20 2h10v10"></path></svg>
+                  <!-- Bottom Left -->
+                  <svg class="w-8 h-8 text-[#2563EB] absolute bottom-0 left-0" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4"><path d="M2 20v10h10"></path></svg>
+                  <!-- Bottom Right -->
+                  <svg class="w-8 h-8 text-[#2563EB] absolute bottom-0 right-0" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4"><path d="M30 20v10H20"></path></svg>
+
+                  <!-- Garis Pemindai Solid Bergerak -->
+                  <div id="scanner-beam" class="scan-line absolute top-1 left-2 right-2 h-0.5 bg-[#059669]"></div>
+                </div>
+
+                <!-- Overlay Pesan Kamera -->
+                <div id="camera-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-center px-6 z-0">
+                  <svg class="w-10 h-10 text-gray-600 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path>
+                    <circle cx="12" cy="13" r="3"></circle>
+                  </svg>
+                  <p id="camera-msg" class="text-xs text-gray-400">Kamera belum diaktifkan. Klik tombol di bawah atau pilih karcis simulasi.</p>
+                </div>
+
+                <!-- Flash Sukses Scan -->
+                <div id="scan-success-overlay" class="hidden absolute inset-0 bg-[#059669] z-20 flex flex-col items-center justify-center text-white">
+                  <svg class="w-12 h-12 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  <p class="text-sm font-bold">Karcis Berhasil Dipindai</p>
+                </div>
+              </div>
+
+              <!-- Kontrol Kamera -->
+              <div class="mt-3 flex gap-2">
+                <button id="btn-toggle-camera" onclick="toggleCamera()" class="flex-1 py-2.5 px-3 rounded-lg bg-[#111827] hover:bg-gray-800 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path><circle cx="12" cy="13" r="3"></circle></svg>
+                  <span id="btn-camera-text">Aktifkan Kamera</span>
+                </button>
+              </div>
+
+              <!-- Input Manual -->
+              <form onsubmit="handleManualScan(event)" class="mt-4 pt-4 border-t border-gray-200">
+                <label for="manual-scan-input" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Input Manual ID Karcis / Plat Nomor</label>
+                <div class="flex gap-2">
+                  <input id="manual-scan-input" type="text" placeholder="PK-2026-... atau L 1842 XY" class="flex-1 px-3 py-2 rounded-lg border border-gray-300 font-mono text-xs font-semibold uppercase text-[#111827] focus:outline-none focus:border-[#2563EB]" />
+                  <button type="submit" class="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold transition-colors">Cari</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Simulasi Scan Cepat -->
+            <div class="bg-white rounded-xl border border-gray-200 p-5">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-600">Simulasi Scan Karcis Aktif</h3>
+                <span class="text-[11px] text-gray-400">Klik untuk scan instan</span>
+              </div>
+              <div id="quick-scan-list" class="flex flex-wrap gap-2 max-h-44 overflow-y-auto">
+                <!-- Diisi otomatis -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel Detail Pembayaran / Struk Lunas -->
+          <div class="lg:col-span-7">
+            <!-- State Kosong -->
+            <div id="payment-empty-state" class="bg-white rounded-xl border border-dashed border-gray-300 p-12 text-center">
+              <div class="w-12 h-12 rounded-xl bg-[#F3F4F6] text-gray-400 flex items-center justify-center mx-auto mb-3">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                  <line x1="2" y1="10" x2="22" y2="10"></line>
+                </svg>
+              </div>
+              <h3 class="text-sm font-bold text-[#111827]">Menunggu Pemindaian Karcis</h3>
+              <p class="text-xs text-gray-500 mt-1 max-w-sm mx-auto">Pindai QR karcis, masukkan kode secara manual, atau klik salah satu karcis pada panel Simulasi Scan di samping.</p>
+            </div>
+
+            <!-- State Form Pembayaran -->
+            <div id="payment-detail-card" class="hidden bg-white rounded-xl border border-gray-200 overflow-hidden">
+              <div class="px-6 py-4 bg-[#111827] text-white flex items-center justify-between">
+                <div>
+                  <p class="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">Rincian Tagihan Parkir</p>
+                  <h3 id="pay-ticket-id" class="font-mono text-lg font-bold">PK-2026-0000</h3>
+                </div>
+                <span id="pay-slot-badge" class="px-3 py-1 rounded bg-[#2563EB] font-mono text-xs font-bold">A-01</span>
+              </div>
+
+              <div class="p-6 space-y-5">
+                <!-- Grid Info Kendaraan -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F3F4F6] p-4 rounded-xl border border-gray-200">
+                  <div>
+                    <p class="text-[11px] text-gray-500 font-semibold">Plat Nomor</p>
+                    <p id="pay-plate" class="font-mono text-sm font-bold text-[#111827] mt-0.5">-</p>
+                  </div>
+                  <div>
+                    <p class="text-[11px] text-gray-500 font-semibold">Jenis</p>
+                    <p id="pay-type" class="text-sm font-bold text-[#111827] mt-0.5">-</p>
+                  </div>
+                  <div>
+                    <p class="text-[11px] text-gray-500 font-semibold">Waktu Masuk</p>
+                    <p id="pay-entry" class="font-mono text-xs font-semibold text-[#111827] mt-0.5">-</p>
+                  </div>
+                  <div>
+                    <p class="text-[11px] text-gray-500 font-semibold">Waktu Keluar</p>
+                    <p id="pay-exit" class="font-mono text-xs font-semibold text-[#111827] mt-0.5">-</p>
+                  </div>
+                </div>
+
+                <!-- Simulasi Durasi -->
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-xl border border-gray-200">
+                  <div>
+                    <p class="text-xs font-bold text-[#111827]">Simulasi Durasi Parkir</p>
+                    <p class="text-xs text-gray-500">Durasi terhitung: <span id="pay-duration" class="font-mono font-bold text-[#2563EB]">1 Jam</span></p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onclick="adjustSimulatedHours(1)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 font-mono text-xs font-bold text-[#111827]">+1 Jam</button>
+                    <button type="button" onclick="adjustSimulatedHours(2)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 font-mono text-xs font-bold text-[#111827]">+2 Jam</button>
+                    <button type="button" onclick="adjustSimulatedHours(5)" class="px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 font-mono text-xs font-bold text-[#111827]">+5 Jam</button>
+                    <button type="button" onclick="resetSimulatedHours()" class="px-2.5 py-1.5 rounded-lg border border-gray-300 bg-[#F3F4F6] hover:bg-gray-200 text-xs font-semibold text-gray-600">Reset</button>
+                  </div>
+                </div>
+
+                <!-- Total Tagihan -->
+                <div class="flex items-center justify-between p-4 rounded-xl bg-blue-50 border border-blue-200">
+                  <div>
+                    <p class="text-xs font-bold uppercase tracking-wider text-[#2563EB]">Total Pembayaran</p>
+                    <p id="pay-rate-info" class="text-xs text-gray-600 mt-0.5">Tarif Rp 5.000 / jam</p>
+                  </div>
+                  <p id="pay-total" class="font-mono text-2xl sm:text-3xl font-extrabold text-[#111827]">Rp 5.000</p>
+                </div>
+
+                <!-- Metode Pembayaran -->
+                <div>
+                  <p class="text-xs font-bold uppercase tracking-wider text-gray-600 mb-2.5">Pilih Metode Pembayaran</p>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" id="payment-methods">
+                    <button type="button" onclick="selectPaymentMethod('QRIS')" data-method="QRIS" class="pay-method-btn p-3 rounded-xl border-2 text-left transition-colors">
+                      <svg class="w-5 h-5 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3z"></path></svg>
+                      <p class="text-xs font-bold">QRIS</p>
+                    </button>
+                    <button type="button" onclick="selectPaymentMethod('E-Wallet')" data-method="E-Wallet" class="pay-method-btn p-3 rounded-xl border-2 text-left transition-colors">
+                      <svg class="w-5 h-5 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+                      <p class="text-xs font-bold">E-Wallet</p>
+                    </button>
+                    <button type="button" onclick="selectPaymentMethod('Kartu Debit/Kredit')" data-method="Kartu Debit/Kredit" class="pay-method-btn p-3 rounded-xl border-2 text-left transition-colors">
+                      <svg class="w-5 h-5 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+                      <p class="text-xs font-bold">Kartu</p>
+                    </button>
+                    <button type="button" onclick="selectPaymentMethod('Tunai')" data-method="Tunai" class="pay-method-btn p-3 rounded-xl border-2 text-left transition-colors">
+                      <svg class="w-5 h-5 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle><path d="M6 12h.01M18 12h.01"></path></svg>
+                      <p class="text-xs font-bold">Tunai</p>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Tombol Konfirmasi -->
+                <button onclick="processPayment()" class="w-full py-3.5 px-4 rounded-xl bg-[#059669] hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  <span>Konfirmasi & Bayar Sekarang</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- State Struk Pembayaran Lunas -->
+            <div id="payment-receipt-card" class="hidden bg-white rounded-xl border border-gray-200 overflow-hidden max-w-md mx-auto">
+              <div class="bg-[#059669] text-white p-6 text-center">
+                <div class="w-12 h-12 rounded-full bg-white text-[#059669] flex items-center justify-center mx-auto mb-3">
+                  <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                </div>
+                <h3 class="text-lg font-extrabold">Pembayaran Lunas</h3>
+                <p class="text-xs text-emerald-100 mt-1">Palang pintu keluar terbuka. Slot parkir kini tersedia kembali.</p>
+              </div>
+
+              <div class="p-6 space-y-3 text-sm">
+                <div class="flex justify-between">
+                  <span class="text-gray-500">ID Karcis</span>
+                  <span id="rcp-id" class="font-mono font-bold text-[#111827]">-</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-gray-500">Plat Nomor</span>
+                  <span id="rcp-plate" class="font-mono font-bold text-[#111827]">-</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-gray-500">Slot Parkir</span>
+                  <span id="rcp-slot" class="font-mono font-bold text-[#111827]">-</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-gray-500">Durasi Parkir</span>
+                  <span id="rcp-duration" class="font-mono font-semibold text-[#111827]">-</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-gray-500">Metode Bayar</span>
+                  <span id="rcp-method" class="font-semibold text-[#111827]">-</span>
+                </div>
+                <div class="ticket-divider my-2"></div>
+                <div class="flex justify-between items-center pt-1">
+                  <span class="font-bold text-[#111827]">Total Dibayar</span>
+                  <span id="rcp-total" class="font-mono text-xl font-extrabold text-[#059669]">Rp 0</span>
+                </div>
+              </div>
+
+              <div class="p-4 bg-[#F3F4F6] border-t border-gray-200 grid grid-cols-2 gap-2.5">
+                <button onclick="resetScanPanel()" class="py-2.5 px-3 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-bold text-[#111827]">Scan Berikutnya</button>
+                <button onclick="switchTab('dashboard')" class="py-2.5 px-3 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold">Lihat Peta Slot</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: RIWAYAT TRANSAKSI ==================== -->
+      <section id="tab-history" class="tab-section hidden space-y-6">
+        <!-- Ringkasan Pendapatan -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="bg-white rounded-xl border border-gray-200 p-5 flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-gray-500">Total Pendapatan Hari Ini</p>
+              <p id="history-revenue" class="font-mono text-2xl sm:text-3xl font-extrabold text-[#059669] mt-1">Rp 0</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-[#059669] flex items-center justify-center">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle><path d="M6 12h.01M18 12h.01"></path></svg>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-gray-200 p-5 flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-gray-500">Total Transaksi Selesai</p>
+              <p id="history-count" class="font-mono text-2xl sm:text-3xl font-extrabold text-[#111827] mt-1">0</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabel Riwayat -->
+        <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-gray-200">
+            <h2 class="text-sm font-bold text-[#111827]">Log Transaksi Kendaraan Keluar</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-[#F9FAFB] border-b border-gray-200 text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                  <th class="py-3 px-4">ID Karcis</th>
+                  <th class="py-3 px-4">Plat Nomor</th>
+                  <th class="py-3 px-4">Slot</th>
+                  <th class="py-3 px-4">Durasi</th>
+                  <th class="py-3 px-4">Metode</th>
+                  <th class="py-3 px-4">Total Bayar</th>
+                  <th class="py-3 px-4">Status</th>
+                </tr>
+              </thead>
+              <tbody id="history-table-body" class="divide-y divide-gray-200 text-sm">
+                <!-- Diisi otomatis -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== MOBILE BOTTOM NAVIGATION ==================== -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 z-30 grid grid-cols-4 h-16" id="mobile-nav">
+    <button onclick="switchTab('dashboard')" data-tab="dashboard" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
+      <span>Peta</span>
+    </button>
+    <button onclick="switchTab('ticket')" data-tab="ticket" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path></svg>
+      <span>Karcis</span>
+    </button>
+    <button onclick="switchTab('scan')" data-tab="scan" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path><line x1="7" y1="12" x2="17" y2="12"></line></svg>
+      <span>Scan</span>
+    </button>
+    <button onclick="switchTab('history')" data-tab="history" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+      <span>Riwayat</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL DETAIL SLOT TERISI ==================== -->
+  <div id="slot-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-gray-200 max-w-md w-full overflow-hidden">
+      <div class="px-5 py-4 bg-[#111827] text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span id="modal-slot-code" class="px-2.5 py-1 rounded bg-[#DC2626] font-mono text-xs font-bold">A-01</span>
+          <h3 class="text-sm font-bold">Detail Kendaraan Parkir</h3>
+        </div>
+        <button onclick="closeSlotModal()" class="text-gray-400 hover:text-white p-1">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-sm">
+        <div class="flex justify-between py-1 border-b border-gray-100">
+          <span class="text-gray-500">Nomor Plat</span>
+          <span id="modal-plate" class="font-mono font-bold text-[#111827]">-</span>
+        </div>
+        <div class="flex justify-between py-1 border-b border-gray-100">
+          <span class="text-gray-500">ID Karcis</span>
+          <span id="modal-ticket-id" class="font-mono font-semibold text-[#2563EB]">-</span>
+        </div>
+        <div class="flex justify-between py-1 border-b border-gray-100">
+          <span class="text-gray-500">Zona Parkir</span>
+          <span id="modal-zone" class="font-semibold text-[#111827]">-</span>
+        </div>
+        <div class="flex justify-between py-1 border-b border-gray-100">
+          <span class="text-gray-500">Waktu Masuk</span>
+          <span id="modal-entry" class="font-mono text-xs font-semibold text-[#111827]">-</span>
+        </div>
+        <div class="flex justify-between py-1">
+          <span class="text-gray-500">Estimasi Biaya Saat Ini</span>
+          <span id="modal-est-cost" class="font-mono font-bold text-[#059669]">Rp 0</span>
+        </div>
+      </div>
+      <div class="px-5 py-4 bg-[#F3F4F6] border-t border-gray-200 grid grid-cols-2 gap-3">
+        <button onclick="modalViewTicket()" class="py-2.5 px-3 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-bold text-[#111827]">Lihat Karcis</button>
+        <button onclick="modalPayNow()" class="py-2.5 px-3 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold">Proses Pembayaran</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL KONFIRMASI RESET DATA ==================== -->
+  <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-gray-200 max-w-sm w-full p-6">
+      <h3 class="text-base font-bold text-[#111827]">Reset Data Demo?</h3>
+      <p class="text-xs text-gray-500 mt-1.5 leading-relaxed">Semua data slot parkir, karcis aktif, dan riwayat transaksi akan dikembalikan ke kondisi awal prototipe.</p>
+      <div class="mt-5 grid grid-cols-2 gap-2.5">
+        <button onclick="closeResetModal()" class="py-2.5 px-3 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-bold text-[#111827]">Batal</button>
+        <button onclick="confirmResetDemo()" class="py-2.5 px-3 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold">Ya, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    // =========================================================================
+    // 1. KONFIGURASI ZONA, TARIF & DATA AWAL (MOCK DATA)
+    // =========================================================================
+    const STORAGE_KEY = 'parktrack_state_v1';
+
+    const RATES = {
+      car: 5000,
+      motorcycle: 3000
+    };
+
+    const ZONES = [
+      { id: 'A', name: 'Zona A', desc: 'Lantai 1 — Mobil Reguler', type: 'car', capacity: 12 },
+      { id: 'B', name: 'Zona B', desc: 'Lantai 2 — Mobil VIP / Khusus', type: 'car', capacity: 8 },
+      { id: 'C', name: 'Zona C', desc: 'Area Outdoor — Sepeda Motor', type: 'motorcycle', capacity: 16 }
+    ];
+
+    /**
+     * Membuat data awal realistis dengan plat nomor Indonesia.
+     * Zona B sengaja dibuat PENUH (8/8) agar status "Penuh" langsung terlihat.
+     */
+    function createInitialState() {
+      const now = Date.now();
+      const hr = 3600 * 1000;
+      const min = 60 * 1000;
+
+      const slots = [];
+      ZONES.forEach(zone => {
+        for (let i = 1; i <= zone.capacity; i++) {
+          const code = `${zone.id}-${String(i).padStart(2, '0')}`;
+          slots.push({
+            code,
+            zoneId: zone.id,
+            type: zone.type,
+            occupied: false,
+            ticketId: null
+          });
+        }
+      });
+
+      // Data kendaraan awal yang sedang parkir
+      const initialActive = [
+        // Zona A (7 dari 12 terisi)
+        { slot: 'A-01', plate: 'L 1842 XY', id: 'PK-2026-1041', offsetMs: 2 * hr + 15 * min },
+        { slot: 'A-02', plate: 'B 2091 KLA', id: 'PK-2026-1042', offsetMs: 1 * hr + 40 * min },
+        { slot: 'A-04', plate: 'W 1190 DD', id: 'PK-2026-1043', offsetMs: 3 * hr + 5 * min },
+        { slot: 'A-05', plate: 'L 1554 AB', id: 'PK-2026-1044', offsetMs: 45 * min },
+        { slot: 'A-07', plate: 'N 1788 GH', id: 'PK-2026-1045', offsetMs: 1 * hr + 10 * min },
+        { slot: 'A-09', plate: 'L 1992 ZP', id: 'PK-2026-1046', offsetMs: 25 * min },
+        { slot: 'A-11', plate: 'S 1304 KL', id: 'PK-2026-1047', offsetMs: 4 * hr + 20 * min },
+
+        // Zona B (8 dari 8 terisi -> PENUH!)
+        { slot: 'B-01', plate: 'L 1 VIP', id: 'PK-2026-2001', offsetMs: 3 * hr + 10 * min },
+        { slot: 'B-02', plate: 'B 8899 RFS', id: 'PK-2026-2002', offsetMs: 2 * hr + 5 * min },
+        { slot: 'B-03', plate: 'L 777 AA', id: 'PK-2026-2003', offsetMs: 1 * hr + 50 * min },
+        { slot: 'B-04', plate: 'D 1020 VZ', id: 'PK-2026-2004', offsetMs: 55 * min },
+        { slot: 'B-05', plate: 'L 9001 BB', id: 'PK-2026-2005', offsetMs: 4 * hr + 15 * min },
+        { slot: 'B-06', plate: 'B 1234 EX', id: 'PK-2026-2006', offsetMs: 1 * hr + 20 * min },
+        { slot: 'B-07', plate: 'L 8800 CC', id: 'PK-2026-2007', offsetMs: 35 * min },
+        { slot: 'B-08', plate: 'W 8080 RR', id: 'PK-2026-2008', offsetMs: 2 * hr + 45 * min },
+
+        // Zona C (9 dari 16 terisi)
+        { slot: 'C-01', plate: 'W 5510 NM', id: 'PK-2026-3011', offsetMs: 1 * hr + 25 * min },
+        { slot: 'C-02', plate: 'L 4421 QK', id: 'PK-2026-3012', offsetMs: 2 * hr + 10 * min },
+        { slot: 'C-03', plate: 'L 6102 BC', id: 'PK-2026-3013', offsetMs: 40 * min },
+        { slot: 'C-05', plate: 'W 3398 TR', id: 'PK-2026-3014', offsetMs: 3 * hr + 5 * min },
+        { slot: 'C-06', plate: 'L 2911 HJ', id: 'PK-2026-3015', offsetMs: 50 * min },
+        { slot: 'C-08', plate: 'N 4120 PL', id: 'PK-2026-3016', offsetMs: 1 * hr + 15 * min },
+        { slot: 'C-10', plate: 'L 5009 XY', id: 'PK-2026-3017', offsetMs: 20 * min },
+        { slot: 'C-12', plate: 'W 6721 MK', id: 'PK-2026-3018', offsetMs: 2 * hr + 35 * min },
+        { slot: 'C-14', plate: 'L 3882 DF', id: 'PK-2026-3019', offsetMs: 1 * hr + 5 * min },
+      ];
+
+      const activeTickets = {};
+      initialActive.forEach(item => {
+        const slotObj = slots.find(s => s.code === item.slot);
+        if (slotObj) {
+          slotObj.occupied = true;
+          slotObj.ticketId = item.id;
+          activeTickets[item.id] = {
+            id: item.id,
+            plate: item.plate,
+            type: slotObj.type,
+            zoneId: slotObj.zoneId,
+            slotCode: slotObj.code,
+            entryTime: now - item.offsetMs
+          };
+        }
+      });
+
+      const history = [
+        {
+          id: 'PK-2026-0991',
+          plate: 'L 1402 MN',
+          type: 'car',
+          slotCode: 'A-03',
+          durationHours: 2,
+          method: 'QRIS',
+          total: 10000,
+          paidAt: now - 35 * min
+        },
+        {
+          id: 'PK-2026-0992',
+          plate: 'W 4920 KL',
+          type: 'motorcycle',
+          slotCode: 'C-04',
+          durationHours: 3,
+          method: 'E-Wallet',
+          total: 9000,
+          paidAt: now - 18 * min
+        },
+        {
+          id: 'PK-2026-0993',
+          plate: 'B 1775 ZY',
+          type: 'car',
+          slotCode: 'A-06',
+          durationHours: 1,
+          method: 'Tunai',
+          total: 5000,
+          paidAt: now - 8 * min
+        }
+      ];
+
+      return { slots, activeTickets, history };
+    }
+
+    // =========================================================================
+    // 2. STATE MANAGEMENT & LOCALSTORAGE
+    // =========================================================================
+    let appState = loadState();
+    let currentTab = 'dashboard';
+    let currentStatusFilter = 'ALL';
+    let currentPreviewTicketId = null;
+    let currentModalSlotCode = null;
+    let scannedTicketId = null;
+    let simulatedExtraHours = 0;
+    let selectedPaymentMethod = 'QRIS';
+    let cameraStream = null;
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.slots) && parsed.activeTickets) {
+            return parsed;
+          }
+        }
+      } catch (err) {
+        console.error('Gagal memuat state dari localStorage:', err);
+      }
+      const initial = createInitialState();
+      saveState(initial);
+      return initial;
+    }
+
+    function saveState(stateToSave = appState) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(stateToSave));
+      } catch (err) {
+        console.error('Gagal menyimpan state:', err);
+      }
+    }
+
+    // =========================================================================
+    // 3. HELPER FUNCTIONS (FORMAT, QR SVG, TOAST)
+    // =========================================================================
+    function formatRupiah(amount) {
+      return 'Rp ' + Number(amount).toLocaleString('id-ID');
+    }
+
+    function formatDateTime(ts) {
+      const d = new Date(ts);
+      return d.toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      }) + ' WIB';
+    }
+
+    function calculateDurationHours(entryTime, extraHours = 0) {
+      const diffMs = Math.max(0, Date.now() - entryTime);
+      const baseHours = Math.max(1, Math.ceil(diffMs / (3600 * 1000)));
+      return baseHours + extraHours;
+    }
+
+    function getZoneById(zoneId) {
+      return ZONES.find(z => z.id === zoneId);
+    }
+
+    /**
+     * Menghasilkan pola QR Code SVG deterministik (kotak hitam solid di atas putih)
+     * berdasarkan string ID Karcis.
+     */
+    function generateQrSvg(text, size = 148) {
+      const cells = 21;
+      const cellSize = size / cells;
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+
+      const isFinder = (r, c) => {
+        const topL = r < 7 && c < 7;
+        const topR = r < 7 && c >= cells - 7;
+        const botL = r >= cells - 7 && c < 7;
+        return topL || topR || botL;
+      };
+
+      const drawFinder = (sr, sc) => {
+        let rects = '';
+        rects += `<rect x="${sc * cellSize}" y="${sr * cellSize}" width="${7 * cellSize}" height="${7 * cellSize}" fill="#111827"/>`;
+        rects += `<rect x="${(sc + 1) * cellSize}" y="${(sr + 1) * cellSize}" width="${5 * cellSize}" height="${5 * cellSize}" fill="#FFFFFF"/>`;
+        rects += `<rect x="${(sc + 2) * cellSize}" y="${(sr + 2) * cellSize}" width="${3 * cellSize}" height="${3 * cellSize}" fill="#111827"/>`;
+        return rects;
+      };
+
+      let svgContent = `<rect width="${size}" height="${size}" fill="#FFFFFF"/>`;
+      svgContent += drawFinder(0, 0);
+      svgContent += drawFinder(0, cells - 7);
+      svgContent += drawFinder(cells - 7, 0);
+
+      let seed = Math.abs(hash);
+      for (let r = 0; r < cells; r++) {
+        for (let c = 0; c < cells; c++) {
+          if (isFinder(r, c)) continue;
+          // Quiet zone around finders
+          if ((r === 7 && c < 8) || (c === 7 && r < 8) || (r === 7 && c >= cells - 8) || (c === cells - 8 && r < 8) || (r === cells - 8 && c < 8) || (c === 7 && r >= cells - 8)) {
+            continue;
+          }
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          if ((seed % 100) < 48) {
+            svgContent += `<rect x="${(c * cellSize).toFixed(2)}" y="${(r * cellSize).toFixed(2)}" width="${cellSize.toFixed(2)}" height="${cellSize.toFixed(2)}" fill="#111827"/>`;
+          }
+        }
+      }
+
+      return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">${svgContent}</svg>`;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-[#059669] text-white',
+        error: 'bg-[#DC2626] text-white',
+        info: 'bg-[#111827] text-white'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-lg text-xs font-bold shadow-sm flex items-center gap-2 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.remove();
+      }, 3000);
+    }
+
+    function getVehicleIconSvg(type, className = 'w-4 h-4') {
+      if (type === 'car') {
+        return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"></path><circle cx="7" cy="17" r="2"></circle><circle cx="17" cy="17" r="2"></circle></svg>`;
+      }
+      return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="3.5"></circle><circle cx="18.5" cy="17.5" r="3.5"></circle><path d="M15 6h2l2 5h-5l-3-5H8"></path><path d="M9 17.5 12 11h4"></path></svg>`;
+    }
+
+    // =========================================================================
+    // 4. NAVIGASI TAB
+    // =========================================================================
+    const TAB_TITLES = {
+      dashboard: 'Peta & Tracking Area Parkir',
+      ticket: 'Cetak Karcis Parkir Digital',
+      scan: 'Scan Karcis & Pembayaran',
+      history: 'Riwayat Transaksi Parkir'
+    };
+
+    function switchTab(tabName) {
+      currentTab = tabName;
+      document.getElementById('page-title').textContent = TAB_TITLES[tabName];
+
+      // Toggle section visibility
+      document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      // Stop camera if leaving scan tab
+      if (tabName !== 'scan' && cameraStream) {
+        stopCamera();
+      }
+
+      // Update desktop nav active state
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-bold bg-[#2563EB] text-white transition-colors'
+          : 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-semibold text-gray-600 hover:bg-[#F3F4F6] hover:text-[#111827] transition-colors';
+      });
+
+      // Update mobile nav active state
+      document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-[#2563EB]'
+          : 'mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-gray-500';
+      });
+
+      // Render data for active tab
+      if (tabName === 'dashboard') renderDashboard();
+      if (tabName === 'ticket') {
+        syncZoneOptions();
+        renderActiveTicketsList();
+      }
+      if (tabName === 'scan') {
+        renderQuickScanList();
+        updatePaymentMethodButtons();
+      }
+      if (tabName === 'history') renderHistory();
+    }
+
+    // =========================================================================
+    // 5. DASHBOARD & TRACKING PETA SLOT
+    // =========================================================================
+    function setStatusFilter(status) {
+      currentStatusFilter = status;
+      renderDashboard();
+    }
+
+    function filterByZoneCard(zoneId) {
+      const select = document.getElementById('filter-zone');
+      select.value = select.value === zoneId ? 'ALL' : zoneId;
+      renderDashboard();
+    }
+
+    function renderDashboard() {
+      const total = appState.slots.length;
+      const occupied = appState.slots.filter(s => s.occupied).length;
+      const available = total - occupied;
+      const occupancyPct = total > 0 ? Math.round((occupied / total) * 100) : 0;
+
+      document.getElementById('stat-total').textContent = total;
+      document.getElementById('stat-available').textContent = available;
+      document.getElementById('stat-occupied').textContent = occupied;
+      document.getElementById('stat-occupancy').textContent = `${occupancyPct}%`;
+
+      // Update tombol filter status
+      document.querySelectorAll('.status-filter-btn').forEach(btn => {
+        const isActive = btn.dataset.status === currentStatusFilter;
+        btn.className = isActive
+          ? 'status-filter-btn px-3 py-1.5 rounded-md text-xs font-bold bg-white text-[#111827] border border-gray-200'
+          : 'status-filter-btn px-3 py-1.5 rounded-md text-xs font-semibold text-gray-600 hover:text-[#111827]';
+      });
+
+      // Render Kartu Ringkasan Per Zona
+      const zoneGrid = document.getElementById('zone-summary-grid');
+      const selectedZone = document.getElementById('filter-zone').value;
+      zoneGrid.innerHTML = ZONES.map(zone => {
+        const zSlots = appState.slots.filter(s => s.zoneId === zone.id);
+        const zOcc = zSlots.filter(s => s.occupied).length;
+        const zAvail = zSlots.length - zOcc;
+        const pct = Math.round((zOcc / zSlots.length) * 100);
+
+        let badgeText = 'Tersedia';
+        let badgeClass = 'bg-emerald-50 text-[#059669] border-emerald-200';
+        let barColor = 'bg-[#059669]';
+
+        if (zAvail === 0) {
+          badgeText = 'Penuh';
+          badgeClass = 'bg-red-50 text-[#DC2626] border-red-200';
+          barColor = 'bg-[#DC2626]';
+        } else if (pct >= 75) {
+          badgeText = 'Hampir Penuh';
+          badgeClass = 'bg-amber-50 text-[#D97706] border-amber-200';
+          barColor = 'bg-[#D97706]';
+        }
+
+        const isSelected = selectedZone === zone.id;
+        return `
+          <div onclick="filterByZoneCard('${zone.id}')" class="cursor-pointer bg-white rounded-xl border ${isSelected ? 'border-[#2563EB] ring-1 ring-[#2563EB]' : 'border-gray-200 hover:border-gray-300'} p-4 transition-colors">
+            <div class="flex items-start justify-between gap-2 mb-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-sm text-[#111827]">${zone.name}</span>
+                  <span class="text-gray-400">${getVehicleIconSvg(zone.type, 'w-4 h-4')}</span>
+                </div>
+                <p class="text-xs text-gray-500 mt-0.5">${zone.desc}</p>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-bold shrink-0 ${badgeClass}">${badgeText}</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-[#F3F4F6] overflow-hidden mb-2">
+              <div class="h-full rounded-full ${barColor}" style="width: ${pct}%"></div>
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-gray-600 font-medium">Kosong: <strong class="font-mono text-[#111827]">${zAvail}</strong> / ${zSlots.length}</span>
+              <span class="font-mono font-bold text-gray-700">${pct}%</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Render Peta Slot Parkir
+      const searchQuery = document.getElementById('search-slot').value.trim().toUpperCase();
+      const mapContainer = document.getElementById('parking-map-container');
+      let totalShown = 0;
+
+      const zonesToRender = selectedZone === 'ALL' ? ZONES : ZONES.filter(z => z.id === selectedZone);
+
+      const htmlParts = zonesToRender.map(zone => {
+        const filteredSlots = appState.slots.filter(slot => {
+          if (slot.zoneId !== zone.id) return false;
+          if (currentStatusFilter === 'AVAILABLE' && slot.occupied) return false;
+          if (currentStatusFilter === 'OCCUPIED' && !slot.occupied) return false;
+          if (searchQuery) {
+            const ticket = slot.ticketId ? appState.activeTickets[slot.ticketId] : null;
+            const plateMatch = ticket && ticket.plate.toUpperCase().includes(searchQuery);
+            const codeMatch = slot.code.toUpperCase().includes(searchQuery);
+            return plateMatch || codeMatch;
+          }
+          return true;
+        });
+
+        totalShown += filteredSlots.length;
+        if (filteredSlots.length === 0) return '';
+
+        const gridHtml = filteredSlots.map(slot => {
+          const ticket = slot.ticketId ? appState.activeTickets[slot.ticketId] : null;
+          if (slot.occupied && ticket) {
+            return `
+              <button onclick="openSlotModal('${slot.code}')" class="text-left p-3 rounded-xl border border-red-200 bg-red-50 hover:border-[#DC2626] transition-colors flex flex-col justify-between min-h-[88px]">
+                <div class="flex items-center justify-between w-full">
+                  <span class="font-mono text-xs font-bold text-[#DC2626]">${slot.code}</span>
+                  <span class="text-[#DC2626]">${getVehicleIconSvg(slot.type, 'w-4 h-4')}</span>
+                </div>
+                <div class="mt-2">
+                  <span class="inline-block px-1.5 py-0.5 rounded bg-[#DC2626] text-white font-mono text-[11px] font-bold tracking-wide truncate max-w-full">${ticket.plate}</span>
+                  <p class="text-[10px] text-red-700 font-medium mt-1">Terisi</p>
+                </div>
+              </button>
+            `;
+          } else {
+            return `
+              <button onclick="selectEmptySlotForEntry('${slot.zoneId}', '${slot.code}', '${slot.type}')" class="text-left p-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:border-[#059669] transition-colors flex flex-col justify-between min-h-[88px]">
+                <div class="flex items-center justify-between w-full">
+                  <span class="font-mono text-xs font-bold text-[#059669]">${slot.code}</span>
+                  <span class="text-[#059669]">${getVehicleIconSvg(slot.type, 'w-4 h-4')}</span>
+                </div>
+                <div class="mt-2">
+                  <span class="inline-block px-1.5 py-0.5 rounded bg-[#059669] text-white text-[10px] font-bold">KOSONG</span>
+                  <p class="text-[10px] text-emerald-700 font-medium mt-1">Klik untuk masuk</p>
+                </div>
+              </button>
+            `;
+          }
+        }).join('');
+
+        return `
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700">${zone.name} — ${zone.desc}</h3>
+              <span class="font-mono text-xs text-gray-500">${filteredSlots.length} slot</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+              ${gridHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('slot-count-label').textContent = `Menampilkan ${totalShown} slot`;
+      mapContainer.innerHTML = totalShown > 0
+        ? htmlParts
+        : `<div class="py-10 text-center text-sm text-gray-500">Tidak ada slot parkir yang sesuai dengan filter atau pencarian.</div>`;
+    }
+
+    // Klik slot kosong -> langsung ke form cetak karcis
+    function selectEmptySlotForEntry(zoneId, slotCode, vehicleType) {
+      switchTab('ticket');
+      const radio = document.querySelector(`input[name="vehicleType"][value="${vehicleType}"]`);
+      if (radio) radio.checked = true;
+      syncZoneOptions(zoneId, slotCode);
+      document.getElementById('input-plate').focus();
+      showToast(`Slot ${slotCode} terpilih. Silakan masukkan nomor plat.`, 'info');
+    }
+
+    // Modal Detail Slot Terisi
+    function openSlotModal(slotCode) {
+      const slot = appState.slots.find(s => s.code === slotCode);
+      if (!slot || !slot.occupied || !slot.ticketId) return;
+      const ticket = appState.activeTickets[slot.ticketId];
+      if (!ticket) return;
+
+      currentModalSlotCode = slotCode;
+      const zone = getZoneById(slot.zoneId);
+      const estHours = calculateDurationHours(ticket.entryTime);
+      const estCost = estHours * RATES[ticket.type];
+
+      document.getElementById('modal-slot-code').textContent = slot.code;
+      document.getElementById('modal-plate').textContent = ticket.plate;
+      document.getElementById('modal-ticket-id').textContent = ticket.id;
+      document.getElementById('modal-zone').textContent = `${zone.name} (${zone.desc})`;
+      document.getElementById('modal-entry').textContent = formatDateTime(ticket.entryTime);
+      document.getElementById('modal-est-cost').textContent = `${formatRupiah(estCost)} (${estHours} Jam)`;
+
+      document.getElementById('slot-modal').classList.remove('hidden');
+    }
+
+    function closeSlotModal() {
+      document.getElementById('slot-modal').classList.add('hidden');
+      currentModalSlotCode = null;
+    }
+
+    function modalViewTicket() {
+      const slot = appState.slots.find(s => s.code === currentModalSlotCode);
+      if (!slot || !slot.ticketId) return;
+      const tid = slot.ticketId;
+      closeSlotModal();
+      switchTab('ticket');
+      showTicketPreview(tid);
+    }
+
+    function modalPayNow() {
+      const slot = appState.slots.find(s => s.code === currentModalSlotCode);
+      if (!slot || !slot.ticketId) return;
+      const tid = slot.ticketId;
+      closeSlotModal();
+      switchTab('scan');
+      simulateScanTicket(tid);
+    }
+
+    // =========================================================================
+    // 6. FITUR CETAK KARCIS (KENDARAAN MASUK)
+    // =========================================================================
+    function syncZoneOptions(preferredZoneId = null, preferredSlotCode = null) {
+      const vehicleType = document.querySelector('input[name="vehicleType"]:checked').value;
+      const zoneSelect = document.getElementById('select-zone');
+      const matchingZones = ZONES.filter(z => z.type === vehicleType);
+
+      zoneSelect.innerHTML = matchingZones.map(zone => {
+        const availCount = appState.slots.filter(s => s.zoneId === zone.id && !s.occupied).length;
+        const isFull = availCount === 0;
+        return `<option value="${zone.id}" ${isFull ? 'disabled' : ''}>${zone.name} — ${zone.desc} (${isFull ? 'PENUH' : availCount + ' Kosong'})</option>`;
+      }).join('');
+
+      if (preferredZoneId) {
+        const opt = Array.from(zoneSelect.options).find(o => o.value === preferredZoneId && !o.disabled);
+        if (opt) zoneSelect.value = preferredZoneId;
+      } else {
+        const firstAvailable = Array.from(zoneSelect.options).find(o => !o.disabled);
+        if (firstAvailable) zoneSelect.value = firstAvailable.value;
+      }
+
+      syncSlotOptions(preferredSlotCode);
+    }
+
+    function syncSlotOptions(preferredSlotCode = null) {
+      const zoneId = document.getElementById('select-zone').value;
+      const slotSelect = document.getElementById('select-slot');
+      const submitBtn = document.getElementById('btn-submit-ticket');
+
+      const availSlots = appState.slots.filter(s => s.zoneId === zoneId && !s.occupied);
+
+      if (availSlots.length === 0) {
+        slotSelect.innerHTML = `<option value="">Semua slot pada zona ini penuh</option>`;
+        submitBtn.disabled = true;
+        return;
+      }
+
+      submitBtn.disabled = false;
+      slotSelect.innerHTML = `<option value="AUTO">Otomatis Pilih Slot Kosong (${availSlots[0].code})</option>` +
+        availSlots.map(s => `<option value="${s.code}">${s.code} (Kosong)</option>`).join('');
+
+      if (preferredSlotCode && availSlots.some(s => s.code === preferredSlotCode)) {
+        slotSelect.value = preferredSlotCode;
+      }
+    }
+
+    function handleIssueTicket(event) {
+      event.preventDefault();
+      const plateInput = document.getElementById('input-plate');
+      const plate = plateInput.value.trim().toUpperCase();
+      if (!plate) {
+        showToast('Nomor plat kendaraan wajib diisi.', 'error');
+        return;
+      }
+
+      const vehicleType = document.querySelector('input[name="vehicleType"]:checked').value;
+      const zoneId = document.getElementById('select-zone').value;
+      const selectedSlotVal = document.getElementById('select-slot').value;
+
+      let targetSlot;
+      if (selectedSlotVal === 'AUTO') {
+        targetSlot = appState.slots.find(s => s.zoneId === zoneId && !s.occupied);
+      } else {
+        targetSlot = appState.slots.find(s => s.code === selectedSlotVal && !s.occupied);
+      }
+
+      if (!targetSlot) {
+        showToast('Slot parkir tidak tersedia. Silakan pilih slot lain.', 'error');
+        syncZoneOptions();
+        return;
+      }
+
+      // Generate ID Karcis unik
+      const randomNum = Math.floor(1000 + Math.random() * 9000);
+      const ticketId = `PK-2026-${randomNum}`;
+
+      targetSlot.occupied = true;
+      targetSlot.ticketId = ticketId;
+
+      appState.activeTickets[ticketId] = {
+        id: ticketId,
+        plate,
+        type: vehicleType,
+        zoneId: targetSlot.zoneId,
+        slotCode: targetSlot.code,
+        entryTime: Date.now()
+      };
+
+      saveState();
+      plateInput.value = '';
+      syncZoneOptions();
+      renderActiveTicketsList();
+      showTicketPreview(ticketId);
+      showToast(`Karcis ${ticketId} berhasil diterbitkan untuk slot ${targetSlot.code}.`, 'success');
+    }
+
+    function showTicketPreview(ticketId) {
+      const ticket = appState.activeTickets[ticketId];
+      if (!ticket) return;
+
+      currentPreviewTicketId = ticketId;
+      const zone = getZoneById(ticket.zoneId);
+
+      document.getElementById('ticket-preview-empty').classList.add('hidden');
+      document.getElementById('ticket-preview-card').classList.remove('hidden');
+
+      document.getElementById('ticket-qr-container').innerHTML = generateQrSvg(ticket.id, 148);
+      document.getElementById('tk-id').textContent = ticket.id;
+      document.getElementById('tk-plate').textContent = ticket.plate;
+      document.getElementById('tk-type').textContent = ticket.type === 'car' ? 'Mobil' : 'Sepeda Motor';
+      document.getElementById('tk-location').textContent = `${zone.name} • Slot ${ticket.slotCode}`;
+      document.getElementById('tk-entry').textContent = formatDateTime(ticket.entryTime);
+      document.getElementById('tk-rate').textContent = `${formatRupiah(RATES[ticket.type])} / jam`;
+    }
+
+    function copyActiveTicketId() {
+      if (!currentPreviewTicketId) return;
+      const tempInput = document.createElement('input');
+      tempInput.value = currentPreviewTicketId;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand('copy');
+        showToast(`ID Karcis ${currentPreviewTicketId} disalin ke clipboard.`, 'success');
+      } catch (e) {
+        showToast('Gagal menyalin ID Karcis.', 'error');
+      }
+      document.body.removeChild(tempInput);
+    }
+
+    function goToScanFromPreview() {
+      if (!currentPreviewTicketId) return;
+      const tid = currentPreviewTicketId;
+      switchTab('scan');
+      simulateScanTicket(tid);
+    }
+
+    function renderActiveTicketsList() {
+      const list = Object.values(appState.activeTickets).sort((a, b) => b.entryTime - a.entryTime);
+      document.getElementById('active-tickets-badge').textContent = `${list.length} Aktif`;
+      const container = document.getElementById('active-tickets-list');
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-gray-500">Belum ada kendaraan yang sedang parkir.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(t => `
+        <div class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#F9FAFB]">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="px-2 py-1 rounded bg-[#F3F4F6] border border-gray-200 font-mono text-xs font-bold text-[#111827] shrink-0">${t.slotCode}</span>
+            <div class="min-w-0">
+              <p class="font-mono text-sm font-bold text-[#111827] truncate">${t.plate}</p>
+              <p class="font-mono text-[11px] text-gray-500">${t.id} • ${formatDateTime(t.entryTime)}</p>
+            </div>
+          </div>
+          <button onclick="showTicketPreview('${t.id}')" class="px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-bold text-[#2563EB] shrink-0">Lihat Karcis</button>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 7. FITUR SCAN & BAYAR
+    // =========================================================================
+    async function toggleCamera() {
+      if (cameraStream) {
+        stopCamera();
+        return;
+      }
+
+      const msgEl = document.getElementById('camera-msg');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        msgEl.textContent = 'Browser tidak mendukung akses kamera. Gunakan Simulasi Scan atau Input Manual di bawah.';
+        showToast('Kamera tidak tersedia di perangkat ini.', 'error');
+        return;
+      }
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        const video = document.getElementById('camera-video');
+        video.srcObject = cameraStream;
+        video.classList.remove('hidden');
+        document.getElementById('camera-placeholder').classList.add('hidden');
+        document.getElementById('btn-camera-text').textContent = 'Matikan Kamera';
+        document.getElementById('camera-status-badge').textContent = 'KAMERA AKTIF';
+        document.getElementById('camera-status-badge').className = 'px-2.5 py-1 rounded bg-emerald-50 text-[#059669] text-[11px] font-bold';
+        showToast('Kamera aktif. Arahkan QR karcis ke bingkai.', 'success');
+      } catch (err) {
+        msgEl.textContent = 'Izin kamera ditolak atau tidak ditemukan. Gunakan tombol Simulasi Scan Karcis di bawah.';
+        showToast('Akses kamera tidak diizinkan. Gunakan simulasi scan.', 'info');
+      }
+    }
+
+    function stopCamera() {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+      }
+      const video = document.getElementById('camera-video');
+      video.srcObject = null;
+      video.classList.add('hidden');
+      document.getElementById('camera-placeholder').classList.remove('hidden');
+      document.getElementById('btn-camera-text').textContent = 'Aktifkan Kamera';
+      document.getElementById('camera-status-badge').textContent = 'SIAGA';
+      document.getElementById('camera-status-badge').className = 'px-2.5 py-1 rounded bg-[#F3F4F6] text-gray-600 text-[11px] font-bold';
+    }
+
+    function renderQuickScanList() {
+      const list = Object.values(appState.activeTickets);
+      const container = document.getElementById('quick-scan-list');
+      if (list.length === 0) {
+        container.innerHTML = `<p class="text-xs text-gray-500">Tidak ada karcis aktif untuk dipindai.</p>`;
+        return;
+      }
+      container.innerHTML = list.map(t => `
+        <button onclick="simulateScanTicket('${t.id}')" class="px-2.5 py-1.5 rounded-lg border border-gray-300 bg-[#F9FAFB] hover:border-[#2563EB] hover:bg-blue-50 text-left transition-colors">
+          <span class="font-mono text-xs font-bold text-[#111827] block">${t.plate}</span>
+          <span class="font-mono text-[10px] text-gray-500">${t.slotCode} • ${t.id}</span>
+        </button>
+      `).join('');
+    }
+
+    function handleManualScan(event) {
+      event.preventDefault();
+      const q = document.getElementById('manual-scan-input').value.trim().toUpperCase();
+      if (!q) return;
+
+      const found = Object.values(appState.activeTickets).find(
+        t => t.id.toUpperCase() === q || t.plate.toUpperCase() === q
+      );
+
+      if (!found) {
+        showToast('Karcis atau plat nomor tidak ditemukan pada data aktif.', 'error');
+        return;
+      }
+
+      document.getElementById('manual-scan-input').value = '';
+      simulateScanTicket(found.id);
+    }
+
+    function simulateScanTicket(ticketId) {
+      if (!appState.activeTickets[ticketId]) {
+        showToast('Karcis sudah tidak aktif.', 'error');
+        return;
+      }
+
+      // Animasi flash scan sukses singkat
+      const overlay = document.getElementById('scan-success-overlay');
+      overlay.classList.remove('hidden');
+
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+        scannedTicketId = ticketId;
+        simulatedExtraHours = 0;
+        renderPaymentDetails();
+      }, 450);
+    }
+
+    function adjustSimulatedHours(delta) {
+      simulatedExtraHours += delta;
+      renderPaymentDetails();
+    }
+
+    function resetSimulatedHours() {
+      simulatedExtraHours = 0;
+      renderPaymentDetails();
+    }
+
+    function selectPaymentMethod(method) {
+      selectedPaymentMethod = method;
+      updatePaymentMethodButtons();
+    }
+
+    function updatePaymentMethodButtons() {
+      document.querySelectorAll('.pay-method-btn').forEach(btn => {
+        const active = btn.dataset.method === selectedPaymentMethod;
+        btn.className = active
+          ? 'pay-method-btn p-3 rounded-xl border-2 border-[#2563EB] bg-blue-50 text-[#2563EB] text-left transition-colors'
+          : 'pay-method-btn p-3 rounded-xl border-2 border-gray-200 bg-white text-gray-600 hover:border-gray-300 text-left transition-colors';
+      });
+    }
+
+    function renderPaymentDetails() {
+      const ticket = appState.activeTickets[scannedTicketId];
+      if (!ticket) return;
+
+      const durationHours = calculateDurationHours(ticket.entryTime, simulatedExtraHours);
+      const rate = RATES[ticket.type];
+      const total = durationHours * rate;
+      const exitTs = Date.now() + simulatedExtraHours * 3600 * 1000;
+
+      document.getElementById('payment-empty-state').classList.add('hidden');
+      document.getElementById('payment-receipt-card').classList.add('hidden');
+      document.getElementById('payment-detail-card').classList.remove('hidden');
+
+      document.getElementById('pay-ticket-id').textContent = ticket.id;
+      document.getElementById('pay-slot-badge').textContent = `Slot ${ticket.slotCode}`;
+      document.getElementById('pay-plate').textContent = ticket.plate;
+      document.getElementById('pay-type').textContent = ticket.type === 'car' ? 'Mobil' : 'Sepeda Motor';
+      document.getElementById('pay-entry').textContent = formatDateTime(ticket.entryTime);
+      document.getElementById('pay-exit').textContent = formatDateTime(exitTs);
+      document.getElementById('pay-duration').textContent = `${durationHours} Jam`;
+      document.getElementById('pay-rate-info').textContent = `Tarif ${formatRupiah(rate)} / jam × ${durationHours} jam`;
+      document.getElementById('pay-total').textContent = formatRupiah(total);
+
+      updatePaymentMethodButtons();
+    }
+
+    function processPayment() {
+      const ticket = appState.activeTickets[scannedTicketId];
+      if (!ticket) return;
+
+      const durationHours = calculateDurationHours(ticket.entryTime, simulatedExtraHours);
+      const total = durationHours * RATES[ticket.type];
+
+      // 1. Kosongkan slot parkir
+      const slot = appState.slots.find(s => s.code === ticket.slotCode);
+      if (slot) {
+        slot.occupied = false;
+        slot.ticketId = null;
+      }
+
+      // 2. Catat ke riwayat transaksi
+      appState.history.unshift({
+        id: ticket.id,
+        plate: ticket.plate,
+        type: ticket.type,
+        slotCode: ticket.slotCode,
+        durationHours,
+        method: selectedPaymentMethod,
+        total,
+        paidAt: Date.now()
+      });
+
+      // 3. Hapus dari karcis aktif
+      delete appState.activeTickets[ticket.id];
+      if (currentPreviewTicketId === ticket.id) {
+        currentPreviewTicketId = null;
+        document.getElementById('ticket-preview-card').classList.add('hidden');
+        document.getElementById('ticket-preview-empty').classList.remove('hidden');
+      }
+
+      saveState();
+
+      // 4. Tampilkan Struk Lunas
+      document.getElementById('payment-detail-card').classList.add('hidden');
+      document.getElementById('payment-receipt-card').classList.remove('hidden');
+
+      document.getElementById('rcp-id').textContent = ticket.id;
+      document.getElementById('rcp-plate').textContent = ticket.plate;
+      document.getElementById('rcp-slot').textContent = ticket.slotCode;
+      document.getElementById('rcp-duration').textContent = `${durationHours} Jam`;
+      document.getElementById('rcp-method').textContent = selectedPaymentMethod;
+      document.getElementById('rcp-total').textContent = formatRupiah(total);
+
+      scannedTicketId = null;
+      renderQuickScanList();
+      showToast(`Pembayaran ${formatRupiah(total)} lunas. Slot ${ticket.slotCode} kini kosong.`, 'success');
+    }
+
+    function resetScanPanel() {
+      scannedTicketId = null;
+      simulatedExtraHours = 0;
+      document.getElementById('payment-receipt-card').classList.add('hidden');
+      document.getElementById('payment-detail-card').classList.add('hidden');
+      document.getElementById('payment-empty-state').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 8. RIWAYAT TRANSAKSI & RESET DEMO
+    // =========================================================================
+    function renderHistory() {
+      const totalRev = appState.history.reduce((sum, item) => sum + item.total, 0);
+      document.getElementById('history-revenue').textContent = formatRupiah(totalRev);
+      document.getElementById('history-count').textContent = appState.history.length;
+
+      const tbody = document.getElementById('history-table-body');
+      if (appState.history.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-xs text-gray-500">Belum ada riwayat transaksi.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = appState.history.map(item => `
+        <tr class="hover:bg-[#F9FAFB]">
+          <td class="py-3 px-4 font-mono text-xs font-bold text-[#111827] whitespace-nowrap">${item.id}</td>
+          <td class="py-3 px-4 font-mono text-xs font-bold text-[#111827] whitespace-nowrap">${item.plate}</td>
+          <td class="py-3 px-4 font-mono text-xs font-semibold text-gray-600 whitespace-nowrap">${item.slotCode}</td>
+          <td class="py-3 px-4 font-mono text-xs text-gray-600 whitespace-nowrap">${item.durationHours} Jam</td>
+          <td class="py-3 px-4 text-xs font-medium text-gray-700 whitespace-nowrap">${item.method}</td>
+          <td class="py-3 px-4 font-mono text-xs font-bold text-[#111827] whitespace-nowrap">${formatRupiah(item.total)}</td>
+          <td class="py-3 px-4 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#059669] text-[11px] font-bold">LUNAS</span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openResetModal() {
+      document.getElementById('reset-modal').classList.remove('hidden');
+    }
+
+    function closeResetModal() {
+      document.getElementById('reset-modal').classList.add('hidden');
+    }
+
+    function confirmResetDemo() {
+      appState = createInitialState();
+      saveState();
+      closeResetModal();
+      resetScanPanel();
+      currentPreviewTicketId = null;
+      document.getElementById('ticket-preview-card').classList.add('hidden');
+      document.getElementById('ticket-preview-empty').classList.remove('hidden');
+      switchTab(currentTab);
+      showToast('Data demo berhasil direset ke kondisi awal.', 'info');
+    }
+
+    // =========================================================================
+    // 9. JAM REAL-TIME & INISIALISASI
+    // =========================================================================
+    function updateClock() {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('id-ID', {
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+      document.getElementById('live-clock').textContent = `${timeStr} WIB`;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateClock();
+      setInterval(updateClock, 1000);
+      switchTab('dashboard');
+    });
+  </script>
+</body>
+</html>
