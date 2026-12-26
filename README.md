@@ -24,3 +24,13 @@ Kode backend ada di `backend/` (penyimpanan dalam memori, data awal di `backend/
 
 - `npm start` menjalankan server (endpoint `/healthz`).
 - `npm test` menjalankan test.
+
+## Deployment
+
+Server (`server.mjs`) tidak punya dependensi selain Node.js: jalankan `npm ci` lalu `npm start`. Variabel environment (nama saja, lihat `.env.example`): `PORT` (default 3000), `HOST` (default `0.0.0.0`), `OCCUPANCY_API_KEY`.
+
+- Pemeriksaan kesehatan: `GET /healthz` → 200 `ok` (dipakai `.prosite/preview.json`).
+- Server menyajikan halaman dari `dist/`, `app/`, atau `prototipe/` (yang pertama berisi `index.html`) dan meneruskan `/api/*` ke backend yang sama.
+- URL berkode persen yang rusak dijawab 400 dan galat tak terduga dijawab 500, tanpa menjatuhkan proses.
+- `SIGTERM`/`SIGINT` menghentikan server dengan rapi (kode keluar 0; paksa keluar dengan kode 1 setelah 5 detik bila ada koneksi yang menggantung).
+- Data keterisian disimpan dalam memori, jadi kembali ke data awal saat server dimulai ulang.
