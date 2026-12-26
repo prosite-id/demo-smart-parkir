@@ -5,7 +5,7 @@ import test from "node:test";
 import { loadParkingStatus, STATUS_ENDPOINT } from "../app/api.mjs";
 import { createDemoStatus } from "../app/demo-data.mjs";
 import { renderMap, renderSlotCard, renderZoneCard } from "../app/render.mjs";
-import { escapeHtml, filterSlots, summarizeSlots, summarizeZones, zoneBadge } from "../app/status.mjs";
+import { escapeHtml, filterSlots, pickStatus, resolveZoneId, summarizeSlots, summarizeZones, zoneBadge } from "../app/status.mjs";
 
 const { zones, slots } = createDemoStatus();
 
@@ -70,6 +70,23 @@ test("loadParkingStatus memakai API bila valid, data contoh bila gagal", async (
     throw new Error("network");
   });
   assert.equal(offline.source, "demo");
+});
+
+test("resolveZoneId mengembalikan ALL bila zona terpilih hilang dari data", () => {
+  assert.equal(resolveZoneId(zones, "B"), "B");
+  assert.equal(resolveZoneId(zones, "ALL"), "ALL");
+  assert.equal(resolveZoneId(zones, "Z"), "ALL");
+  assert.equal(resolveZoneId([], "A"), "ALL");
+});
+
+test("pickStatus tidak menimpa data API dengan data contoh saat pembaruan gagal", () => {
+  const api = { zones, slots, source: "api" };
+  const demo = { ...createDemoStatus(), source: "demo" };
+  const fresh = { zones, slots: slots.slice(0, 2), source: "api" };
+  assert.equal(pickStatus(api, demo), api);
+  assert.equal(pickStatus(api, fresh), fresh);
+  assert.equal(pickStatus(null, demo), demo);
+  assert.equal(pickStatus(demo, demo), demo);
 });
 
 test("halaman terpasang: index.html memuat main.mjs dan elemen yang dipakainya", () => {
