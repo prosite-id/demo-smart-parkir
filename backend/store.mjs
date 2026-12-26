@@ -1,7 +1,11 @@
 import { createLocation, createSlot, zoneStatus } from "./model.mjs";
 import { SEED_LOCATIONS } from "./seed.mjs";
 
-const summarize = (slots) => {
+// Selaras dengan prototipe (input plat maxlength 14).
+const MAX_PLATE_LENGTH = 14;
+const PLATE_PATTERN = new RegExp(`^[A-Za-z0-9 -]{1,${MAX_PLATE_LENGTH}}$`);
+
+const summarize =(slots) => {
   const occupied = slots.filter((s) => s.occupied).length;
   return { total: slots.length, occupied, available: slots.length - occupied };
 };
@@ -55,6 +59,10 @@ export function createStore(definitions = SEED_LOCATIONS) {
         if (seen.has(update.slot)) return fail(`Slot muncul lebih dari sekali: ${update.slot}`);
         seen.add(update.slot);
         if (update.plate != null && typeof update.plate !== "string") return fail("Plat harus berupa teks");
+        const plate = update.plate?.trim() || null;
+        if (plate !== null && !PLATE_PATTERN.test(plate)) {
+          return fail(`Plat maksimal ${MAX_PLATE_LENGTH} karakter: huruf, angka, spasi, atau tanda hubung`);
+        }
         const current = built.slots[index];
         try {
           replacements.push([
@@ -65,7 +73,7 @@ export function createStore(definitions = SEED_LOCATIONS) {
               type: current.type,
               number: Number(current.code.slice(current.zoneId.length + 1)),
               status: update.status,
-              plate: update.plate?.trim() || null,
+              plate,
             }),
           ]);
         } catch (err) {

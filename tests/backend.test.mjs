@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import test from "node:test";
 
@@ -154,6 +155,21 @@ test("POST /api/occupancy: batch tidak valid ditolak seluruhnya", () => {
   assert.deepEqual(store.getStatus().summary, before);
 });
 
+test("POST /api/occupancy: plat dibatasi 14 karakter dan hanya huruf, angka, spasi, tanda hubung", () => {
+  const store = createStore();
+  const plateOf = (plate) => post(store, { slot: "A-12", status: "OCCUPIED", plate });
+  assert.equal(plateOf("L 1234 AB").status, 200);
+  assert.equal(plateOf("AB-1234 CD 5678").status, 400); // 15 karakter
+  assert.equal(plateOf("A".repeat(14)).status, 200);
+  assert.equal(plateOf("A".repeat(200_000)).status, 400);
+  assert.equal(plateOf("<script>x</script>").status, 400);
+  assert.equal(plateOf("L 1\n2").status, 400);
+  const rejected = plateOf("L 1; DROP");
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.body.details[0].error, /maksimal 14 karakter/);
+  assert.equal(store.getStatus().slots.find((s) => s.code === "A-12").plate, "A".repeat(14));
+});
+
 test("POST /api/occupancy: validasi isi permintaan, lokasi, dan metode", () => {
   const store = createStore();
   assert.equal(post(store, "bukan json").status, 400);
@@ -236,6 +252,22 @@ test("server.mjs menerima POST /api/occupancy, terlihat di status, dan menegakka
     assert.equal((await send(update, { "x-api-key": "rahasia" })).status, 200);
     assert.equal((await send("{rusak", { "x-api-key": "rahasia" })).status, 400);
     assert.equal((await send(" ".repeat(300 * 1024), { "x-api-key": "rahasia" })).status, 413);
+    // Tanpa kunci, isi besar ditolak 401 sebelum dibaca.
+    assert.equal((await send(" ".repeat(300 * 1024))).status, 401);
+    // Aliran chunked tanpa Content-Length: dijawab 413 begitu melewati batas, tanpa menunggu aliran selesai.
+    const chunkedStatus = await new Promise((resolve) => {
+      const req = httpRequest(`${base}/api/occupancy`, { method: "POST", headers: { "x-api-key": "rahasia" } }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+        req.destroy();
+      });
+      req.on("error", () => {});
+      const chunk = Buffer.alloc(64 * 1024, 32);
+      for (let i = 0; i < 8; i++) req.write(chunk); // 512 KB, aliran sengaja tidak di-end()
+    });
+    assert.equal(chunkedStatus, 413);
+    // Server tetap sehat setelah memutus koneksi yang melebihi batas.
+    assert.equal((await fetch(`${base}/healthz`)).status, 200);
 
     const status = await (await fetch(`${base}/api/parking/status`)).json();
     assert.equal(status.summary.occupied, 25);

@@ -6,7 +6,7 @@ const OCCUPANCY_ROUTE = "/api/occupancy";
 export const MAX_UPDATES = 500;
 
 const digest = (value) => createHash("sha256").update(String(value)).digest();
-const authorized = (expected, given) => !expected || (Boolean(given) && timingSafeEqual(digest(expected), digest(given)));
+export const isAuthorized = (expected, given) => !expected || (Boolean(given) && timingSafeEqual(digest(expected), digest(given)));
 
 // Penerimaan data keterisian: satu pembaruan `{ slot, status, plate? }` atau batch `{ updates: [...] }`,
 // dengan `locationId` opsional (default lokasi pertama).
@@ -45,7 +45,7 @@ export function handleApi(method, url, store, { rawBody, apiKey, authToken } = {
 
   if (path === OCCUPANCY_ROUTE) {
     if (method !== "POST") return { status: 405, body: { error: "Metode tidak diizinkan" } };
-    if (!authorized(apiKey, authToken)) return { status: 401, body: { error: "Kunci API tidak valid" } };
+    if (!isAuthorized(apiKey, authToken)) return { status: 401, body: { error: "Kunci API tidak valid" } };
     return receiveOccupancy(rawBody, store);
   }
   if (!READ_ROUTES.includes(path)) {
