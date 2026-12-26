@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { loadParkingStatus, STATUS_ENDPOINT } from "../app/api.mjs";
 import { createDemoStatus } from "../app/demo-data.mjs";
+import { startPolling } from "../app/polling.mjs";
 import { renderMap, renderSlotCard, renderZoneCard } from "../app/render.mjs";
 import { escapeHtml, filterSlots, pickStatus, resolveZoneId, summarizeSlots, summarizeZones, zoneBadge } from "../app/status.mjs";
 
@@ -87,6 +88,46 @@ test("pickStatus tidak menimpa data API dengan data contoh saat pembaruan gagal"
   assert.equal(pickStatus(api, fresh), fresh);
   assert.equal(pickStatus(null, demo), demo);
   assert.equal(pickStatus(demo, demo), demo);
+});
+
+test("startPolling memanggil load berkala, melewati tab tersembunyi, dan menyegarkan saat tab terlihat", () => {
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  let tick;
+  let cleared = false;
+  let calls = 0;
+  const stop = startPolling(() => calls++, {
+    intervalMs: 30000,
+    doc,
+    setTimer: (fn, ms) => {
+      assert.equal(ms, 30000);
+      tick = fn;
+      return 7;
+    },
+    clearTimer: (id) => {
+      assert.equal(id, 7);
+      cleared = true;
+    },
+  });
+  tick();
+  assert.equal(calls, 1);
+
+  doc.hidden = true;
+  tick();
+  doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(calls, 1);
+
+  doc.hidden = false;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(calls, 2);
+
+  stop();
+  assert.ok(cleared);
+  doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(calls, 2);
+});
+
+test("main.mjs memasang polling dengan startPolling", () => {
+  assert.match(readFileSync("app/main.mjs", "utf8"), /startPolling\(load, \{ intervalMs: REFRESH_MS \}\)/);
 });
 
 test("halaman terpasang: index.html memuat main.mjs dan elemen yang dipakainya", () => {
