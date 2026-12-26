@@ -3,7 +3,16 @@
 export const SLOT_STATUS = Object.freeze({ AVAILABLE: "AVAILABLE", OCCUPIED: "OCCUPIED" });
 export const VEHICLE_TYPES = Object.freeze(["car", "motorcycle"]);
 
-const requireText = (value, label) => {
+// Status bagian parkiran: penuh bila tak ada slot kosong, hampir penuh bila terisi >= 75%.
+export const ZONE_STATUS = Object.freeze({ AVAILABLE: "AVAILABLE", ALMOST_FULL: "ALMOST_FULL", FULL: "FULL" });
+
+export function zoneStatus(available, occupancyPct) {
+  if (available === 0) return ZONE_STATUS.FULL;
+  if (occupancyPct >= 75) return ZONE_STATUS.ALMOST_FULL;
+  return ZONE_STATUS.AVAILABLE;
+}
+
+const requireText =(value, label) => {
   if (typeof value !== "string" || value.trim() === "") throw new Error(`${label} wajib diisi`);
   return value.trim();
 };

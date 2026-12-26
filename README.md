@@ -15,6 +15,7 @@ Kode backend ada di `backend/` (penyimpanan dalam memori, data awal di `backend/
 
 - `GET /api/locations` — daftar lokasi beserta jumlah zona dan ringkasan slot.
 - `GET /api/parking/status[?locationId=…]` — `{ location, zones, slots, summary }`; tanpa `locationId` dipakai lokasi pertama, lokasi tidak dikenal → 404.
+- `GET /api/zones[?locationId=…]` — `{ location, zones }`; tiap zona berisi `id, name, desc, type, capacity, total, occupied, available, occupancyPct, status`. `status`: `FULL` (tak ada slot kosong), `ALMOST_FULL` (terisi ≥ 75%), atau `AVAILABLE`. Lokasi tidak dikenal → 404.
 
 ## Menjalankan
 

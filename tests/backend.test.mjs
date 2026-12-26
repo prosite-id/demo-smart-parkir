@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import test from "node:test";
 
 import { handleApi } from "../backend/api.mjs";
-import { createLocation, createSlot, SLOT_STATUS } from "../backend/model.mjs";
+import { createLocation, createSlot, SLOT_STATUS, ZONE_STATUS, zoneStatus } from "../backend/model.mjs";
 import { createStore } from "../backend/store.mjs";
 import { summarizeSlots, summarizeZones } from "../app/status.mjs";
 
@@ -70,6 +70,48 @@ test("handleApi: status, daftar lokasi, lokasi tidak ada, rute dan metode salah"
   assert.equal(handleApi("POST", "/api/parking/status", store).status, 405);
 });
 
+test("zoneStatus: penuh, hampir penuh, tersedia", () => {
+  assert.equal(zoneStatus(0, 100), ZONE_STATUS.FULL);
+  assert.equal(zoneStatus(2, 75), ZONE_STATUS.ALMOST_FULL);
+  assert.equal(zoneStatus(5, 74), ZONE_STATUS.AVAILABLE);
+});
+
+test("handleApi /api/zones: daftar zona dengan ringkasan dan status, selaras dengan frontend", () => {
+  const store = createStore();
+  const res = handleApi("GET", "/api/zones", store);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.location.id, "plaza-surabaya");
+  assert.deepEqual(
+    res.body.zones.map((z) => [z.id, z.total, z.occupied, z.available, z.occupancyPct, z.status]),
+    [
+      ["A", 12, 7, 5, 58, "AVAILABLE"],
+      ["B", 8, 8, 0, 100, "FULL"],
+      ["C", 16, 9, 7, 56, "AVAILABLE"],
+    ],
+  );
+  assert.equal(res.body.zones[0].name, "Zona A");
+  assert.equal(res.body.zones[2].type, "motorcycle");
+
+  const status = store.getStatus();
+  for (const s of summarizeZones(status.zones, status.slots)) {
+    const z = res.body.zones.find((x) => x.id === s.zone.id);
+    assert.equal(z.available, s.available);
+    assert.equal(z.occupancyPct, s.pct);
+  }
+
+  assert.equal(handleApi("GET", "/api/zones?locationId=plaza-surabaya", store).status, 200);
+  assert.equal(handleApi("GET", "/api/zones?locationId=nope", store).status, 404);
+  assert.equal(handleApi("POST", "/api/zones", store).status, 405);
+});
+
+test("zona hampir penuh dilaporkan ALMOST_FULL", () => {
+  const store = createStore([
+    { id: "x", name: "X", zones: [{ ...zone, capacity: 4 }], occupied: { "A-01": "L 1 AB", "A-02": "L 2 AB", "A-03": "L 3 AB" } },
+  ]);
+  const [a] = store.listZones("x").zones;
+  assert.deepEqual([a.occupancyPct, a.status], [75, ZONE_STATUS.ALMOST_FULL]);
+});
+
 async function freePort() {
   const probe = createServer();
   await new Promise((resolve) => probe.listen(0, resolve));
@@ -97,6 +139,10 @@ test("server.mjs menyajikan /api/parking/status yang dibaca frontend", async () 
     assert.equal(loaded.slots.length, 36);
 
     assert.equal((await fetch(`${base}/api/parking/status?locationId=nope`)).status, 404);
+
+    const zonesRes = await fetch(`${base}/api/zones`);
+    assert.equal(zonesRes.status, 200);
+    assert.deepEqual((await zonesRes.json()).zones.map((z) => z.id), ["A", "B", "C"]);
   } finally {
     child.kill();
   }
