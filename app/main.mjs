@@ -1,4 +1,5 @@
 import { loadParkingStatus } from "./api.mjs";
+import { startPolling } from "./polling.mjs";
 import { renderMap, renderZoneCard } from "./render.mjs";
 import { filterSlots, pickStatus, resolveZoneId, summarizeSlots, summarizeZones } from "./status.mjs";
 
@@ -104,7 +105,5 @@ async function load({ initial = false } = {}) {
 bindEvents();
 tickClock();
 setInterval(tickClock, 1000);
-setInterval(() => {
-  if (!document.hidden) load();
-}, REFRESH_MS);
+startPolling(load, { intervalMs: REFRESH_MS });
 load({ initial: true });
