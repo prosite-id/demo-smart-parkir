@@ -7,6 +7,7 @@ import { createStore } from "./backend/store.mjs";
 
 const store = createStore();
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || "0.0.0.0";
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -62,8 +63,13 @@ const readBody = (req) =>
 
 const bearerOrKey = (req) => req.headers["x-api-key"] || /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "")?.[1];
 
-createServer(async (req, res) => {
-  const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+const handle = async (req, res) => {
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  } catch {
+    return sendJson(res, 400, { error: "URL tidak valid" });
+  }
   if (urlPath === "/healthz") {
     res.writeHead(200, { "content-type": "text/plain" });
     res.end("ok");
@@ -105,4 +111,26 @@ createServer(async (req, res) => {
   const ext = path.extname(target).toLowerCase();
   res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream" });
   res.end(readFileSync(target));
-}).listen(PORT, "0.0.0.0");
+};
+
+// Galat tak terduga tidak boleh menjatuhkan proses: jawab 500 dan tetap melayani permintaan lain.
+const server = createServer((req, res) => {
+  handle(req, res).catch((err) => {
+    console.error("Galat saat menangani permintaan:", err);
+    if (res.headersSent) return res.destroy();
+    sendJson(res, 500, { error: "Terjadi kesalahan pada server" });
+  });
+});
+
+server.listen(PORT, HOST, () => console.log(`ParkTrack berjalan di http://${HOST}:${PORT}`));
+
+// Penghentian rapi untuk deployment (SIGTERM dari orkestrator, SIGINT dari terminal).
+const SHUTDOWN_GRACE_MS = 5000;
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.once(signal, () => {
+    console.log(`${signal} diterima, server berhenti.`);
+    setTimeout(() => process.exit(1), SHUTDOWN_GRACE_MS).unref();
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+  });
+}
